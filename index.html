@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de Bazares</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c2b22;background:#f4f7f5}
+  header{background:#1b5e40;color:#fff;padding:14px 18px}
+  header h1{margin:0;font-size:22px} header p{margin:2px 0 0;opacity:.85;font-size:14px}
+  .filtros{display:flex;gap:8px;padding:12px 18px;flex-wrap:wrap}
+  .filtros button{border:1px solid #1b5e40;background:#fff;color:#1b5e40;border-radius:999px;padding:8px 16px;font-size:15px;cursor:pointer}
+  .filtros button.ativo{background:#1b5e40;color:#fff;font-weight:600}
+  #mapa{height:52vh;min-height:340px;margin:0 18px;border-radius:12px;overflow:hidden;border:1px solid #cfdcd4}
+  #lista{padding:14px 18px 28px;display:grid;gap:10px;max-width:900px;margin:0 auto}
+  .card{background:#fff;border:1px solid #dde7e0;border-radius:12px;padding:12px 14px;display:flex;gap:12px;cursor:pointer;text-align:left;width:100%;font:inherit}
+  .num{background:#1b5e40;color:#fff;font-weight:700;border-radius:50%;width:32px;height:32px;flex:0 0 32px;display:flex;align-items:center;justify-content:center}
+  .num.aprox{background:#f5b041;color:#3c2800}.num.conf{background:#fff;color:#b43c28;border:2px solid #b43c28}
+  .card h3{margin:0 0 2px;font-size:16px}.card p{margin:0;font-size:14px;color:#4a5a50}
+  .selo{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+  .selo.aprox{background:#fdeeda;color:#8a5a00}.selo.conf{background:#fdeceb;color:#b43c28}
+  #detalhe{position:fixed;inset:auto 0 0 0;background:#fff;border-top:2px solid #1b5e40;padding:18px;max-height:72vh;overflow:auto;display:none;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
+  #detalhe h2{margin:0 32px 6px 0;font-size:19px}#detalhe p{margin:4px 0;font-size:15px}
+  #fechar{position:absolute;right:14px;top:10px;border:none;background:none;font-size:24px;cursor:pointer}
+  .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .acoes a,.acoes button{background:#1b5e40;color:#fff;text-decoration:none;border:none;border-radius:8px;padding:10px 14px;font-size:14px;cursor:pointer}
+  .acoes a.alt{background:#e8f1ec;color:#1b5e40}
+  .pin{background:#1b5e40;color:#fff;font-weight:700;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:13px}
+  .pin.aprox{background:#f5b041;color:#3c2800}.pin.conf{background:#fff;color:#b43c28;border-color:#b43c28}
+  #estado{padding:0 18px;color:#4a5a50}
+</style>
+</head>
+<body>
+<header><h1>Mapa de Bazares</h1><p id="subtitulo">Carregando eventos…</p></header>
+<nav class="filtros">
+  <button data-filtro="hoje">Hoje</button>
+  <button data-filtro="amanha">Amanhã</button>
+  <button data-filtro="semana">Semana</button>
+</nav>
+<div id="mapa"></div>
+<p id="estado"></p>
+<main id="lista"></main>
+<section id="detalhe"><button id="fechar" aria-label="Fechar">×</button><div id="detalhe-corpo"></div></section>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const CSV_URL = "https://docs.google.com/spreadsheets/d/1J8RPtVdNR80ICnwllmtH6KmMiWJrpgV8U6_kNIOdPfA/export?format=csv&gid=52203611";
+const DIAS = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+let eventos = [], filtro = new URLSearchParams(location.search).get("filtro") || "hoje";
+if (!["hoje","amanha","semana"].includes(filtro)) filtro = "hoje";
+const mapa = L.map("mapa").setView([-23.62,-46.63], 11);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19}).addTo(mapa);
+let marcadores = [];
+
+function parseCSV(texto){
+  const linhas=[]; let linha=[], campo="", aspas=false;
+  for(let i=0;i<texto.length;i++){const c=texto[i];
+    if(aspas){ if(c==='"'){ if(texto[i+1]==='"'){campo+='"';i++;} else aspas=false; } else campo+=c; }
+    else if(c==='"') aspas=true;
+    else if(c===','){linha.push(campo);campo="";}
+    else if(c==='\n'){linha.push(campo);linhas.push(linha);linha=[];campo="";}
+    else if(c!=='\r') campo+=c;
+  }
+  if(campo||linha.length){linha.push(campo);linhas.push(linha);}
+  const cab=linhas[0];
+  return linhas.slice(1).filter(l=>l.some(v=>v)).map(l=>Object.fromEntries(cab.map((k,i)=>[k,l[i]||""])));
+}
+function hojeSP(){ return new Date(new Date().toLocaleString("en-US",{timeZone:"America/Sao_Paulo"})); }
+function dataISO(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function periodo(){
+  const h=hojeSP(); h.setHours(0,0,0,0);
+  if(filtro==="hoje") return [h,h];
+  if(filtro==="amanha"){const a=new Date(h);a.setDate(a.getDate()+1);return[a,a];}
+  const f=new Date(h); f.setDate(f.getDate()+6); return [h,f];
+}
+function noPeriodo(e,ini,fim){
+  if(e.recorrente_dia_semana!==""){
+    const dia=(parseInt(e.recorrente_dia_semana)+1)%7; // planilha: 0=segunda; JS: 0=domingo
+    for(let d=new Date(ini);d<=fim;d.setDate(d.getDate()+1)) if(d.getDay()===dia) return true;
+    return false;
+  }
+  if(!e.data_inicio) return false;
+  return e.data_inicio<=dataISO(fim) && (e.data_fim||e.data_inicio)>=dataISO(ini);
+}
+function fmtData(iso){ if(!iso) return ""; const [a,m,d]=iso.split("-"); const dt=new Date(+a,+m-1,+d);
+  return DIAS[dt.getDay()]+" "+d+"/"+m; }
+function quando(e){
+  if(e.recorrente_dia_semana!=="") return "toda "+["segunda","terça","quarta","quinta","sexta","sábado","domingo"][parseInt(e.recorrente_dia_semana)];
+  if(e.data_fim && e.data_fim!==e.data_inicio) return fmtData(e.data_inicio)+" a "+fmtData(e.data_fim);
+  return fmtData(e.data_inicio);
+}
+function horario(e){ return e.hora_inicio ? e.hora_inicio+(e.hora_fim?"–"+e.hora_fim:"") : (e.hora_texto||"horário não informado"); }
+function selos(e){
+  let s="";
+  if(e.nivel_endereco==="aproximado") s+='<span class="selo aprox">aproximado</span>';
+  if(e.conferir==="sim") s+='<span class="selo conf">a conferir</span>';
+  return s;
+}
+function classe(e){ return e.nivel_endereco==="aproximado"?"aprox":(e.conferir==="sim"?"conf":""); }
+function esc(s){ return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function render(){
+  document.querySelectorAll(".filtros button").forEach(b=>b.classList.toggle("ativo",b.dataset.filtro===filtro));
+  const [ini,fim]=periodo();
+  const sel=eventos.filter(e=>noPeriodo(e,ini,fim))
+    .sort((a,b)=>(a.data_inicio||"9999").localeCompare(b.data_inicio||"9999")||(a.hora_inicio||"99").localeCompare(b.hora_inicio||"99"));
+  const rotulo=filtro==="hoje"?"Hoje":filtro==="amanha"?"Amanhã":"Semana";
+  document.getElementById("subtitulo").textContent=rotulo+" — "+sel.length+" eventos";
+  marcadores.forEach(m=>mapa.removeLayer(m)); marcadores=[];
+  const pontos=[];
+  sel.forEach((e,i)=>{
+    if(e.latitude&&e.longitude){
+      const icone=L.divIcon({className:"",html:'<div class="pin '+classe(e)+'" style="width:30px;height:30px">'+(i+1)+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
+      const m=L.marker([+e.latitude,+e.longitude],{icon:icone}).addTo(mapa).on("click",()=>detalhe(e));
+      marcadores.push(m); pontos.push([+e.latitude,+e.longitude]);
+    }
+  });
+  if(pontos.length) mapa.fitBounds(pontos,{padding:[36,36],maxZoom:14});
+  document.getElementById("lista").innerHTML=sel.map((e,i)=>
+    '<button class="card" data-i="'+i+'"><span class="num '+classe(e)+'">'+(i+1)+'</span><span><h3>'+esc(e.organizador)+selos(e)+
+    '</h3><p>'+esc(quando(e))+" · "+esc(horario(e))+'</p><p>'+esc(e.endereco_ajustado||e.endereco_original)+'</p></span></button>').join("")
+    || '<p>Nenhum evento neste período.</p>';
+  document.querySelectorAll(".card").forEach(c=>c.onclick=()=>detalhe(sel[+c.dataset.i]));
+}
+function detalhe(e){
+  const dest=encodeURIComponent(e.endereco_ajustado||e.endereco_original);
+  const corpo=document.getElementById("detalhe-corpo");
+  corpo.innerHTML="<h2>"+esc(e.organizador)+selos(e)+"</h2>"+
+    "<p><strong>Quando:</strong> "+esc(quando(e))+" · "+esc(horario(e))+"</p>"+
+    "<p><strong>Onde:</strong> "+esc(e.endereco_ajustado||e.endereco_original)+"</p>"+
+    (e.texto_ajuste?"<p><strong>Ajuste:</strong> "+esc(e.texto_ajuste)+"</p>":"")+
+    '<div class="acoes">'+
+    (e.link_post?'<a href="'+esc(e.link_post)+'" target="_blank" rel="noopener">Post original</a>':"")+
+    '<a class="alt" href="https://www.google.com/maps/dir/?api=1&destination='+dest+'" target="_blank" rel="noopener">Como chegar (Google)</a>'+
+    '<a class="alt" href="https://maps.apple.com/?daddr='+dest+'" target="_blank" rel="noopener">Como chegar (Apple)</a>'+
+    '<button id="lembrar">Me lembrar deste evento</button></div>';
+  document.getElementById("detalhe").style.display="block";
+  document.getElementById("lembrar").onclick=()=>{
+    const texto="Me lembrar deste evento: "+e.organizador+" — "+quando(e)+" "+horario(e)+" ("+e.evento_id+")";
+    if(navigator.share) navigator.share({text:texto}).catch(()=>{});
+    else if(navigator.clipboard) navigator.clipboard.writeText(texto).then(()=>alert("Texto copiado. Cole no WhatsApp do Muse para receber o lembrete."));
+  };
+  if(e.latitude&&e.longitude) mapa.setView([+e.latitude,+e.longitude],Math.max(mapa.getZoom(),14));
+}
+document.getElementById("fechar").onclick=()=>document.getElementById("detalhe").style.display="none";
+document.querySelectorAll(".filtros button").forEach(b=>b.onclick=()=>{
+  filtro=b.dataset.filtro;
+  history.replaceState(null,"","?filtro="+filtro);
+  render();
+});
+fetch(CSV_URL).then(r=>{if(!r.ok)throw new Error(r.status);return r.text();})
+  .then(t=>{eventos=parseCSV(t);render();})
+  .catch(err=>{document.getElementById("subtitulo").textContent="Não foi possível carregar os eventos.";
+    document.getElementById("estado").textContent="Erro ao ler a planilha ("+err.message+"). Tente recarregar a página.";});
+</script>
+</body>
+</html>
