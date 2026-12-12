@@ -132,8 +132,7 @@ function detalhe(e){
     (e.texto_ajuste?"<p><strong>Ajuste:</strong> "+esc(e.texto_ajuste)+"</p>":"")+
     '<div class="acoes">'+
     (e.link_post?'<a href="'+esc(e.link_post)+'" target="_blank" rel="noopener">Post original</a>':"")+
-    '<a class="alt" href="https://www.google.com/maps/dir/?api=1&destination='+dest+'" target="_blank" rel="noopener">Como chegar (Google)</a>'+
-    '<a class="alt" href="https://maps.apple.com/?daddr='+dest+'" target="_blank" rel="noopener">Como chegar (Apple)</a>'+
+    '<a class="alt" href="https://waze.com/ul?'+(e.latitude&&e.longitude?"ll="+e.latitude+","+e.longitude:"q="+dest)+'&navigate=yes" target="_blank" rel="noopener">Como chegar (Waze)</a>'+
     '<button id="lembrar">Me lembrar deste evento</button></div>';
   document.getElementById("detalhe").style.display="block";
   document.getElementById("lembrar").onclick=()=>{
