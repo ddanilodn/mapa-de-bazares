@@ -15,8 +15,8 @@
   #mapa{height:52vh;min-height:340px;margin:0 18px;border-radius:12px;overflow:hidden;border:1px solid #cfdcd4}
   #lista{padding:14px 18px 28px;display:grid;gap:10px;max-width:900px;margin:0 auto}
   .card{background:#fff;border:1px solid #dde7e0;border-radius:12px;padding:12px 14px;display:flex;gap:12px;cursor:pointer;text-align:left;width:100%;font:inherit}
-  .num{background:#1b5e40;color:#fff;font-weight:700;border-radius:50%;width:32px;height:32px;flex:0 0 32px;display:flex;align-items:center;justify-content:center}
-  .num.aprox{background:#f5b041;color:#3c2800}.num.conf{background:#fff;color:#b43c28;border:2px solid #b43c28}
+  .num{background:#c0392b;color:#fff;font-weight:700;border-radius:50%;width:32px;height:32px;flex:0 0 32px;display:flex;align-items:center;justify-content:center}
+  .num.aprox{background:#d99a16;color:#fff}.num.conf{background:#fff;color:#c0392b;border:2px solid #c0392b}
   .card h3{margin:0 0 2px;font-size:16px}.card p{margin:0;font-size:14px;color:#4a5a50}
   .selo{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
   .selo.aprox{background:#fdeeda;color:#8a5a00}.selo.conf{background:#fdeceb;color:#b43c28}
@@ -26,8 +26,8 @@
   .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .acoes a,.acoes button{background:#1b5e40;color:#fff;text-decoration:none;border:none;border-radius:8px;padding:10px 14px;font-size:14px;cursor:pointer}
   .acoes a.alt{background:#e8f1ec;color:#1b5e40}
-  .pin{background:#1b5e40;color:#fff;font-weight:700;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:13px}
-  .pin.aprox{background:#f5b041;color:#3c2800}.pin.conf{background:#fff;color:#b43c28;border-color:#b43c28}
+  .pin{background:#c0392b;color:#fff;font-weight:700;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:13px}
+  .pin.aprox{background:#d99a16;color:#fff}.pin.conf{background:#fff;color:#c0392b;border-color:#c0392b}
   #estado{padding:0 18px;color:#4a5a50}
 </style>
 </head>
@@ -49,7 +49,8 @@ const DIAS = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
 let eventos = [], filtro = new URLSearchParams(location.search).get("filtro") || "hoje";
 if (!["hoje","amanha","semana"].includes(filtro)) filtro = "hoje";
 const mapa = L.map("mapa").setView([-23.62,-46.63], 11);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19}).addTo(mapa);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",{attribution:"Esri, HERE, Garmin, © OpenStreetMap contributors",maxZoom:16}).addTo(mapa);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",{maxZoom:16}).addTo(mapa);
 let marcadores = [];
 
 function parseCSV(texto){
