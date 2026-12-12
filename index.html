@@ -12,6 +12,10 @@
   .filtros{display:flex;gap:8px;padding:12px 18px;flex-wrap:wrap}
   .filtros button{border:1px solid #1b5e40;background:#fff;color:#1b5e40;border-radius:999px;padding:8px 16px;font-size:15px;cursor:pointer}
   .filtros button.ativo{background:#1b5e40;color:#fff;font-weight:600}
+  .busca{display:flex;gap:8px;padding:0 18px 12px;max-width:900px}
+  .busca input{flex:1;border:1px solid #b9cdc0;border-radius:999px;padding:10px 16px;font-size:15px;font:inherit;background:#fff;color:#1c2b22;min-width:0}
+  .busca input:focus{outline:2px solid #1b5e40;outline-offset:1px}
+  .busca button{border:1px solid #1b5e40;background:#fff;color:#1b5e40;border-radius:999px;padding:8px 16px;font-size:15px;cursor:pointer}
   #mapa{height:52vh;min-height:340px;margin:0 18px;border-radius:12px;overflow:hidden;border:1px solid #cfdcd4}
   #lista{padding:14px 18px 28px;display:grid;gap:10px;max-width:900px;margin:0 auto}
   .card{background:#fff;border:1px solid #dde7e0;border-radius:12px;padding:12px 14px;display:flex;gap:12px;cursor:pointer;text-align:left;width:100%;font:inherit}
@@ -38,6 +42,10 @@
   <button data-filtro="amanha">Amanhã</button>
   <button data-filtro="semana">Semana</button>
 </nav>
+<div class="busca">
+  <input id="busca" type="search" placeholder="Pesquisar por nome, bairro ou cidade…" aria-label="Pesquisar eventos" autocomplete="off">
+  <button id="limpar-busca" hidden>Limpar</button>
+</div>
 <div id="mapa"></div>
 <p id="estado"></p>
 <main id="lista"></main>
@@ -47,6 +55,7 @@
 const CSV_URL = "https://docs.google.com/spreadsheets/d/1J8RPtVdNR80ICnwllmtH6KmMiWJrpgV8U6_kNIOdPfA/export?format=csv&gid=52203611";
 const DIAS = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
 let eventos = [], filtro = new URLSearchParams(location.search).get("filtro") || "hoje";
+let busca = new URLSearchParams(location.search).get("q") || "";
 if (!["hoje","amanha","semana"].includes(filtro)) filtro = "hoje";
 const mapa = L.map("mapa").setView([-23.62,-46.63], 11);
 L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",{attribution:"Esri, HERE, Garmin, © OpenStreetMap contributors",maxZoom:16}).addTo(mapa);
@@ -99,14 +108,22 @@ function selos(e){
 }
 function classe(e){ return e.nivel_endereco==="aproximado"?"aprox":(e.conferir==="sim"?"conf":""); }
 function esc(s){ return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function norm(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+function combinaBusca(e){
+  const termos=norm(busca).split(/\s+/).filter(Boolean);
+  if(!termos.length) return true;
+  const texto=norm([e.organizador,e.cidade,e.bairro,e.endereco_ajustado,e.endereco_original].join(" "));
+  return termos.every(t=>texto.includes(t));
+}
 
 function render(){
   document.querySelectorAll(".filtros button").forEach(b=>b.classList.toggle("ativo",b.dataset.filtro===filtro));
   const [ini,fim]=periodo();
-  const sel=eventos.filter(e=>noPeriodo(e,ini,fim))
+  const doPeriodo=eventos.filter(e=>noPeriodo(e,ini,fim));
+  const sel=doPeriodo.filter(combinaBusca)
     .sort((a,b)=>(a.data_inicio||"9999").localeCompare(b.data_inicio||"9999")||(a.hora_inicio||"99").localeCompare(b.hora_inicio||"99"));
   const rotulo=filtro==="hoje"?"Hoje":filtro==="amanha"?"Amanhã":"Semana";
-  document.getElementById("subtitulo").textContent=rotulo+" — "+sel.length+" eventos";
+  document.getElementById("subtitulo").textContent=rotulo+" — "+sel.length+(busca.trim()?" de "+doPeriodo.length:"")+" eventos";
   marcadores.forEach(m=>mapa.removeLayer(m)); marcadores=[];
   const pontos=[];
   sel.forEach((e,i)=>{
@@ -120,7 +137,7 @@ function render(){
   document.getElementById("lista").innerHTML=sel.map((e,i)=>
     '<button class="card" data-i="'+i+'"><span class="num '+classe(e)+'">'+(i+1)+'</span><span><h3>'+esc(e.organizador)+selos(e)+
     '</h3><p>'+esc(quando(e))+" · "+esc(horario(e))+'</p><p>'+esc(e.endereco_ajustado||e.endereco_original)+'</p></span></button>').join("")
-    || '<p>Nenhum evento neste período.</p>';
+    || (busca.trim()?'<p>Nenhum evento encontrado para “'+esc(busca.trim())+'” neste período.</p>':'<p>Nenhum evento neste período.</p>');
   document.querySelectorAll(".card").forEach(c=>c.onclick=()=>detalhe(sel[+c.dataset.i]));
 }
 function detalhe(e){
@@ -154,9 +171,22 @@ function detalhe(e){
 document.getElementById("fechar").onclick=()=>document.getElementById("detalhe").style.display="none";
 document.querySelectorAll(".filtros button").forEach(b=>b.onclick=()=>{
   filtro=b.dataset.filtro;
-  history.replaceState(null,"","?filtro="+filtro);
+  history.replaceState(null,"","?filtro="+filtro+(busca.trim()?"&q="+encodeURIComponent(busca.trim()):""));
   render();
 });
+const campoBusca=document.getElementById("busca"), botaoLimpar=document.getElementById("limpar-busca");
+campoBusca.value=busca;
+botaoLimpar.hidden=!busca;
+campoBusca.addEventListener("input",()=>{
+  busca=campoBusca.value;
+  botaoLimpar.hidden=!busca;
+  document.getElementById("detalhe").style.display="none";
+  render();
+});
+botaoLimpar.onclick=()=>{
+  busca=""; campoBusca.value=""; botaoLimpar.hidden=true;
+  render(); campoBusca.focus();
+};
 fetch(CSV_URL).then(r=>{if(!r.ok)throw new Error(r.status);return r.text();})
   .then(t=>{eventos=parseCSV(t);render();})
   .catch(err=>{document.getElementById("subtitulo").textContent="Não foi possível carregar os eventos.";
