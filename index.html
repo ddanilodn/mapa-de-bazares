@@ -20,7 +20,7 @@
   .card h3{margin:0 0 2px;font-size:16px}.card p{margin:0;font-size:14px;color:#4a5a50}
   .selo{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
   .selo.aprox{background:#fdeeda;color:#8a5a00}.selo.conf{background:#fdeceb;color:#b43c28}
-  #detalhe{position:fixed;inset:auto 0 0 0;background:#fff;border-top:2px solid #1b5e40;padding:18px;max-height:72vh;overflow:auto;display:none;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
+  #detalhe{position:fixed;inset:auto 0 0 0;z-index:1200;background:#fff;border-top:2px solid #1b5e40;padding:18px;max-height:72vh;overflow:auto;display:none;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
   #detalhe h2{margin:0 32px 6px 0;font-size:19px}#detalhe p{margin:4px 0;font-size:15px}
   #fechar{position:absolute;right:14px;top:10px;border:none;background:none;font-size:24px;cursor:pointer}
   .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -140,7 +140,16 @@ function detalhe(e){
     if(navigator.share) navigator.share({text:texto}).catch(()=>{});
     else if(navigator.clipboard) navigator.clipboard.writeText(texto).then(()=>alert("Texto copiado. Cole no WhatsApp do Muse para receber o lembrete."));
   };
-  if(e.latitude&&e.longitude) mapa.setView([+e.latitude,+e.longitude],Math.max(mapa.getZoom(),14));
+  if(e.latitude&&e.longitude){
+    // Aproxima até o nível da rua (zoom 16; 15 quando o ponto é aproximado)
+    // e desloca o centro para o pino ficar visível acima do painel de detalhe.
+    const zoomAlvo=e.nivel_endereco==="aproximado"?15:16;
+    const painel=document.getElementById("detalhe");
+    const desloc=Math.min(painel.offsetHeight/2,mapa.getSize().y/3);
+    const centro=mapa.unproject(mapa.project([+e.latitude,+e.longitude],zoomAlvo).add([0,desloc]),zoomAlvo);
+    mapa.flyTo(centro,zoomAlvo,{duration:0.8});
+    document.getElementById("mapa").scrollIntoView({behavior:"smooth",block:"start"});
+  }
 }
 document.getElementById("fechar").onclick=()=>document.getElementById("detalhe").style.display="none";
 document.querySelectorAll(".filtros button").forEach(b=>b.onclick=()=>{
